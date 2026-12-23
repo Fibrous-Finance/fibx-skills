@@ -34,7 +34,7 @@ Swap via Fibrous aggregation, approval included. Native ↔ wrapped pairs
 ## Rules
 
 1. BEFORE any trade, you MUST run `status`, `balance`, `quote`, and the trade with `--simulate` right after the command name. Only that form is pre-approved; the user approves the real one.
-2. Pass the quote's `minReceived` as `--min-received`, so the swap cannot give less than the user saw.
+2. Pass the quote's `minReceived` as `--min-received`, so the swap cannot give less than the user saw. Wrapping and unwrapping have none.
 3. If the user specifies a chain, you MUST include `--chain <name>`. If not specified, default to `base` and state it.
 4. NEVER raise `--slippage` or `--max-price-impact`, or use `--approve-max`, unless the user says so.
 5. **NEVER repeat a trade whose outcome is unknown**: exit code 3 (`TX_UNCONFIRMED`), or a run that was cut off. It may still land. Run `tx-status <hash>`; without a hash, run `history` and have the user check their wallet.

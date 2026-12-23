@@ -10,6 +10,7 @@ metadata:
 allowed-tools:
     - Bash(npx fibx@latest policy show)
     - Bash(npx fibx@latest policy show --json)
+    - Bash(npx fibx@latest status)
 ---
 
 # Signing Policy

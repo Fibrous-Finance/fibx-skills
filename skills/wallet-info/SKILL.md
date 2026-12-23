@@ -42,7 +42,8 @@ npx fibx@latest wallets [--json]
 
 ## JSON Output Structure
 
-`address` returns the first two fields, `wallets` all of them:
+`address` returns the first two fields, `wallets` all of them, and
+`"expired": true` when the user has to sign in or pair again before it can sign:
 
 ```json
 {
@@ -56,7 +57,7 @@ npx fibx@latest wallets [--json]
 `type` is how the wallet signs:
 
 - `walletconnect` — the user's own wallet, on their phone.
-- `privy` — an email login. `"expired": true` means it needs a new one to sign.
+- `privy` — an email login, good for 7 days.
 - `private-key` — a key imported onto this machine.
 
 `walletId` is `N/A` unless `type` is `privy`.

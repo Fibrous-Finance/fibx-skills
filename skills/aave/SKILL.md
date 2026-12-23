@@ -94,6 +94,7 @@ npx fibx@latest aave repay max ETH
 | `INSUFFICIENT_FUNDS`                                     | Check `balance` — the user may need gas, or to swap for the token first.                  |
 | `SIMULATION_FAILED`                                      | Aave would refuse it (no collateral, cap reached, market frozen). The message says which. |
 | `TOKEN_NOT_SUPPORTED`                                    | No such market. The message lists them.                                                   |
+| `VALIDATION_ERROR`, `INVALID_AMOUNT`                     | Nothing to repay, or an amount that cannot be right. The message says which.              |
 | `TX_REVERTED`, `TX_REPLACED`                             | That step did not happen. Tell the user before trying again.                              |
 | `WALLET_REJECTED`                                        | The user declined. Do not resend unasked.                                                 |
 | `NOT_AUTHENTICATED`, `SESSION_EXPIRED`                   | Run `authenticate-wallet` skill first.                                                    |
