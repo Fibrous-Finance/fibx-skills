@@ -1,84 +1,67 @@
 ---
 name: aave
-description: Manage Aave V3 DeFi positions on Base — supply, borrow, repay, withdraw, view markets, and check account health. Supports a no-broadcast --simulate request preview. Includes liquidation safety checks.
+description: Manage Aave V3 DeFi positions on Base — supply, borrow, repay, withdraw, view markets, and check account health. Supports a no-broadcast --simulate preview. Includes liquidation safety checks.
 license: MIT
-compatibility: Requires Node.js 18+ and npx. Uses `npx fibx@latest`.
+compatibility: Requires Node.js 20.17+, 22.13+ or 24+ and npx. Uses `npx fibx@latest`.
 metadata:
-    version: 0.7.0
+    version: 0.11.0
     author: ahmetenesdur
     category: defi-management
 allowed-tools:
-    - Bash(npx fibx@latest aave *)
+    - Bash(npx fibx@latest aave status)
+    - Bash(npx fibx@latest aave status --json)
+    - Bash(npx fibx@latest aave markets)
+    - Bash(npx fibx@latest aave markets --json)
+    - Bash(npx fibx@latest aave --simulate *)
     - Bash(npx fibx@latest status)
     - Bash(npx fibx@latest balance *)
     - Bash(npx fibx@latest balance)
+    - Bash(npx fibx@latest tx-status *)
+    - Bash(npx fibx@latest history *)
+    - Bash(npx fibx@latest history)
 ---
 
 # Aave V3 Management
 
-Interact with the Aave V3 lending protocol on **Base only**. View market data, supply assets to earn yield, borrow against collateral, repay debt, or withdraw.
-
 ## Prerequisites
 
-- Active session required for `status`, `supply`, `borrow`, `repay`, `withdraw`.
-- `markets` does **not** require authentication — it is a public on-chain query.
+- Active session required, except for `markets`.
 - Sufficient ETH on Base for gas fees (transactional actions only).
 
 ## Rules
 
-1. This skill ONLY works on **Base**. NEVER attempt Aave operations on HyperEVM or Monad. If requested, refuse and explain.
-2. BEFORE any action, run `npx fibx@latest balance` to verify enough ETH for gas.
-3. BEFORE `borrow`, you MUST run `npx fibx@latest aave status` to check the Health Factor:
-    - Health Factor < **1.5** → WARN the user about liquidation risk.
-    - Health Factor < **1.1** → DO NOT proceed without explicit double-confirmation from the user.
-4. When the user wants to fully close a position, ALWAYS use `max` as the amount for `repay` and `withdraw`. This sends `MAX_UINT256` to the contract.
-5. **Auto-Wrap/Unwrap**: When supplying, repaying, or withdrawing ETH, the CLI automatically handles the ETH ↔ WETH conversion. You can safely use `ETH` as the token symbol for these actions.
+1. This skill ONLY works on **Base**. If HyperEVM or Monad is requested, refuse and explain.
+2. BEFORE any action, run `npx fibx@latest balance` and `npx fibx@latest aave status`, then the action with `--simulate` right after `aave`. Only that form is pre-approved; the user approves the real one.
+3. Show the user `healthFactorAfter` from the preview. Under **1.5** → WARN about liquidation risk, which starts below 1. Under **1.1** FibX refuses with `HEALTH_FACTOR`. NEVER pass `--accept-risk` unless the user says so after hearing that.
+4. To fully close a position, ALWAYS use `max` for `repay` and `withdraw`: it covers accrued interest and leaves no dust. `supply` and `borrow` need an amount.
+5. **ETH**: supplying or repaying ETH uses the WETH held first and wraps the rest. Withdrawing ETH unwraps it. Borrowing ETH gives **WETH**.
+6. **NEVER repeat an action whose outcome is unknown**: exit code 3 (`TX_UNCONFIRMED`), or a run that was cut off. It may still land. Run `tx-status <hash>`; without a hash, run `history` and have the user check their wallet.
+7. An action can take several transactions (wrap, approve, act). Each hash goes to stderr as it is sent, and each is waited for, up to 3 minutes. Allow it that long, and keep stderr. Exit code 0 means confirmed.
+8. `POLICY_BLOCKED` is the user's own limit. Report it. NEVER clear the rule or work around it.
 
 ## Commands
 
 ```bash
-npx fibx@latest aave <action> [amount] [token] [--simulate] [--json]
+npx fibx@latest aave status [--json]
+npx fibx@latest aave markets [--json]
+npx fibx@latest aave [--simulate] <supply|borrow|repay|withdraw> <amount> <token> [--accept-risk] [--json]
 ```
-
-## Actions
-
-| Action     | Description                                | Example                                 |
-| ---------- | ------------------------------------------ | --------------------------------------- |
-| `status`   | Account health, LTV, net worth             | `npx fibx@latest aave status`           |
-| `markets`  | List all active reserves with APY & TVL    | `npx fibx@latest aave markets`          |
-| `supply`   | Deposit assets (auto-wraps ETH)            | `npx fibx@latest aave supply 1 ETH`     |
-| `borrow`   | Borrow against collateral                  | `npx fibx@latest aave borrow 50 USDC`   |
-| `repay`    | Repay debt (auto-wraps ETH)                | `npx fibx@latest aave repay max ETH`    |
-| `withdraw` | Withdraw assets (auto-unwraps WETH -> ETH) | `npx fibx@latest aave withdraw max ETH` |
 
 ## Parameters
 
-| Parameter  | Type   | Description                                                     | Required                        |
-| ---------- | ------ | --------------------------------------------------------------- | ------------------------------- |
-| `action`   | string | `status`, `markets`, `supply`, `borrow`, `repay`, or `withdraw` | Yes                             |
-| `amount`   | string | Amount or `max` (for full repay/withdraw)                       | Yes (except `status`/`markets`) |
-| `token`    | string | Token symbol (`USDC`, `ETH`, `DAI`, etc.)                       | Yes (except `status`/`markets`) |
-| `simulate` | flag   | Preview the requested action without executing it               | No                              |
-| `json`     | flag   | Output as JSON                                                  | No                              |
+| Parameter     | Type   | Description                                                     | Required    |
+| ------------- | ------ | --------------------------------------------------------------- | ----------- |
+| `amount`      | string | Whole tokens with a dot, or `max` (`repay` and `withdraw` only) | For actions |
+| `token`       | string | Symbol or address of an Aave market (`USDC`, `ETH`, …)          | For actions |
+| `simulate`    | flag   | Run every step on the current block without sending             | No          |
+| `accept-risk` | flag   | Go below a health factor of 1.1                                 | No          |
 
-## Dust Handling
-
-When repaying or withdrawing, **always prefer `max`** if the user wants to fully close a position.
-
-Passing `max` sends `MAX_UINT256` to the Aave contract, which covers all accrued interest and prevents tiny residual balances (e.g. `0.000001 USDC`) from remaining.
-
-```bash
-npx fibx@latest aave repay max USDC      # Repays all debt including accrued interest
-npx fibx@latest aave withdraw max USDC   # Withdraws entire supplied position
-```
+`status` has the health factor (`null` in JSON without debt), what is supplied
+and borrowed, and what can still be borrowed. An action returns
+`healthFactorBefore`, `healthFactorAfter`, `steps` and any `warning`; a preview
+adds `estimatedGas` in gas units and `estimatedFee`, the cost in ETH.
 
 ## Examples
-
-**User:** "What markets are available on Aave?"
-
-```bash
-npx fibx@latest aave markets
-```
 
 **User:** "How is my Aave position doing?"
 
@@ -86,50 +69,38 @@ npx fibx@latest aave markets
 npx fibx@latest aave status
 ```
 
-**User:** "Supply 1 ETH to Aave"
-
-```bash
-npx fibx@latest balance
-npx fibx@latest aave supply 1 ETH
-```
-
-**User:** "Preview supplying 1 ETH without executing it"
-
-```bash
-npx fibx@latest aave supply 1 ETH --simulate
-```
-
-This preview validates the amount, resolves the requested token, and shows the
-action. It does not perform an on-chain gas estimate or prove that the action
-will succeed.
-
 **User:** "Borrow 100 USDC"
 
 ```bash
+npx fibx@latest balance
 npx fibx@latest aave status
-# If Health Factor > 1.5:
+npx fibx@latest aave --simulate borrow 100 USDC
 npx fibx@latest aave borrow 100 USDC
 ```
 
 **User:** "Repay my ETH debt"
 
 ```bash
+npx fibx@latest aave --simulate repay max ETH
 npx fibx@latest aave repay max ETH
 ```
 
 ## Error Handling
 
-| Error                     | Action                                                         |
-| ------------------------- | -------------------------------------------------------------- |
-| `Health Factor too low`   | Blocked to prevent liquidation. Suggest repaying or supplying. |
-| `Insufficient collateral` | Cannot borrow without supplying first.                         |
-| `Insufficient balance`    | Check `balance` — user may need to swap for the token first.   |
-| `Not authenticated`       | Run `authenticate-wallet` skill first.                         |
-| `Rate limit / 429`        | Use `config` skill to set a custom RPC.                        |
+| Error                                                    | Action                                                                                    |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Any error with `details.completed`                       | Those steps went through. Follow the message; do not repeat a withdrawal.                 |
+| `HEALTH_FACTOR`                                          | Rule 3. `details.largestSafeAmount` is what fits. Or suggest repaying or supplying.       |
+| `INSUFFICIENT_FUNDS`                                     | Check `balance` — the user may need gas, or to swap for the token first.                  |
+| `SIMULATION_FAILED`                                      | Aave would refuse it (no collateral, cap reached, market frozen). The message says which. |
+| `TOKEN_NOT_SUPPORTED`                                    | No such market. The message lists them.                                                   |
+| `TX_REVERTED`, `TX_REPLACED`                             | That step did not happen. Tell the user before trying again.                              |
+| `WALLET_REJECTED`                                        | The user declined. Do not resend unasked.                                                 |
+| `NOT_AUTHENTICATED`, `SESSION_EXPIRED`                   | Run `authenticate-wallet` skill first.                                                    |
+| `UNSUPPORTED_CHAIN`, `WALLET_ERROR`, `DECRYPTION_FAILED` | Show the message; it says what to do. Do not replace the session.                         |
+| `RPC_ERROR`, `FIBROUS_ERROR`, `PRIVY_ERROR`              | A service did not answer. Retry once, then see `config`.                                  |
 
 ## Related Skills
 
-- Use `trade` to swap tokens before supplying (e.g. swap ETH → USDC, then supply USDC).
-- Use `balance` to verify available assets before any Aave operation.
-- Use `portfolio` to see Aave positions alongside all token holdings with USD values.
-- Use `config` to set a custom RPC if you encounter rate limit errors.
+- `trade` — swap for the token first; `approvals` and `revoke` cover Aave too.
+- `portfolio` — Aave alongside all token holdings with USD values.

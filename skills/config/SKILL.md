@@ -1,19 +1,20 @@
 ---
 name: config
-description: View and modify fibx CLI configuration, such as setting custom RPC URLs to avoid rate limits. Changes are hot-reloaded automatically — no restart needed.
+description: Diagnose the fibx CLI with doctor, and view or change its RPC endpoints. Use when commands fail because a service does not answer, when an RPC is rate limiting, or when the user wants to use an endpoint of their own.
 license: MIT
-compatibility: Requires Node.js 18+ and npx. Uses `npx fibx@latest`.
+compatibility: Requires Node.js 20.17+, 22.13+ or 24+ and npx. Uses `npx fibx@latest`.
 metadata:
-    version: 0.7.0
+    version: 0.11.0
     author: ahmetenesdur
     category: utility
 allowed-tools:
-    - Bash(npx fibx@latest config *)
+    - Bash(npx fibx@latest doctor)
+    - Bash(npx fibx@latest doctor --json)
+    - Bash(npx fibx@latest config list)
+    - Bash(npx fibx@latest config get-rpc *)
 ---
 
-# Configuration Management
-
-Manage local configuration for the `fibx` CLI. The primary use case is setting custom RPC URLs for supported chains to bypass public RPC rate limits or connection issues.
+# Configuration and Diagnosis
 
 ## Prerequisites
 
@@ -21,50 +22,38 @@ Manage local configuration for the `fibx` CLI. The primary use case is setting c
 
 ## Rules
 
-1. **Rate Limits**: If a tool fails with a "Rate limit exceeded" or "429" error, use this skill to check the current RPC and set a new one.
-2. **Hot-Reload**: Config changes take effect immediately — no need to restart the CLI or MCP server. The config file is monitored via mtime-based hot-reload.
-3. **Persistence**: Settings are stored locally in an OS-dependent config directory (e.g. `~/.config/fibx-nodejs/config.json` on Linux, `~/Library/Preferences/fibx-nodejs/config.json` on macOS) and persist across sessions.
-4. **Validation**: The CLI validates URL format but not connectivity. Ensure the RPC URL is valid before setting.
+1. **Something fails?** Run `doctor` first. It checks the version, files, session, policy, every RPC endpoint and Fibrous, and exits 1 if something is broken. Its output names no address or key.
+2. **Rate limits**: FibX already moves between several public endpoints per chain. Wait and retry once, then offer to set an endpoint.
+3. **The endpoint is the user's choice.** Balances, fees and receipts are whatever it reports. NEVER pick a URL yourself; set only one the user gives you. It replaces the built-in ones for that chain.
+4. An RPC URL often holds an API key. Do not repeat it in full.
+5. Changes take effect immediately, for a running MCP server too, and persist across sessions.
 
 ## Commands
 
 ```bash
-# Set a custom RPC
-npx fibx@latest config set-rpc <chain> <url>
+npx fibx@latest doctor [--json]
 
-# Get current RPC
-npx fibx@latest config get-rpc <chain>
-
-# Reset a single chain to default
-npx fibx@latest config reset-rpc <chain>
-
-# Reset all chains to default
-npx fibx@latest config reset-rpc
-
-# List all configs
 npx fibx@latest config list
+npx fibx@latest config get-rpc <chain>
+npx fibx@latest config set-rpc <chain> <url>
+npx fibx@latest config reset-rpc [chain]      # without a chain, all of them
 ```
 
 ## Parameters
 
-| Parameter | Type   | Description                              | Required |
-| --------- | ------ | ---------------------------------------- | -------- |
-| `chain`   | string | `base`, `hyperevm`, or `monad` | Yes      |
-| `url`     | string | The full HTTP(S) RPC endpoint URL        | Yes      |
+| Parameter | Type   | Description                                                      | Required |
+| --------- | ------ | ---------------------------------------------------------------- | -------- |
+| `chain`   | string | `base`, `hyperevm`, or `monad`                                   | Yes      |
+| `url`     | string | HTTPS endpoint (`http://` only for localhost) serving that chain | Yes      |
 
 ## Examples
 
 **User:** "I'm getting rate limit errors on Base."
-**Agent:** "I will set a custom RPC for Base."
 
 ```bash
-npx fibx@latest config set-rpc base https://mainnet.base.org
-```
-
-**User:** "Check my current configuration."
-
-```bash
-npx fibx@latest config list
+npx fibx@latest doctor
+# If the user has an endpoint of their own:
+npx fibx@latest config set-rpc base https://my-rpc.example.com
 ```
 
 **User:** "Reset Base RPC to default."
@@ -73,20 +62,10 @@ npx fibx@latest config list
 npx fibx@latest config reset-rpc base
 ```
 
-**User:** "Reset all custom RPCs."
-
-```bash
-npx fibx@latest config reset-rpc
-```
-
 ## Error Handling
 
-| Error               | Action                                         |
-| ------------------- | ---------------------------------------------- |
-| `Unsupported chain` | Check spelling of chain name.                  |
-| `Invalid URL`       | Ensure URL starts with `http://` or `https://` |
-
-## Related Skills
-
-- All other skills may trigger rate limit errors that this skill resolves.
-- Use `get-rpc` to verify the current RPC before troubleshooting connectivity issues.
+| Error               | Action                                                                       |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `UNSUPPORTED_CHAIN` | Check spelling of chain name.                                                |
+| `VALIDATION_ERROR`  | Not HTTPS, or the endpoint serves another chain. Nothing was saved.          |
+| `RPC_ERROR`         | The endpoint did not answer. Nothing was saved; check the URL with the user. |

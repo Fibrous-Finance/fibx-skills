@@ -2,9 +2,9 @@
 name: balance
 description: Check wallet balances (native and ERC-20 tokens) on Base, HyperEVM, or Monad.
 license: MIT
-compatibility: Requires Node.js 18+ and npx. Uses `npx fibx@latest`.
+compatibility: Requires Node.js 20.17+, 22.13+ or 24+ and npx. Uses `npx fibx@latest`.
 metadata:
-    version: 0.7.0
+    version: 0.11.0
     author: ahmetenesdur
     category: wallet-data
 allowed-tools:
@@ -15,7 +15,7 @@ allowed-tools:
 
 # Check Balance
 
-Fetch wallet holdings: native tokens and all ERC-20 tokens with non-zero balances.
+Fetch wallet holdings: the native token and every token on Fibrous's list with a non-zero balance.
 
 ## Prerequisites
 
@@ -25,7 +25,7 @@ Fetch wallet holdings: native tokens and all ERC-20 tokens with non-zero balance
 
 1. If the user specifies a chain, you MUST include `--chain <name>`.
 2. If the user does NOT specify a chain, default to `base` and state it: _"Checking your balance on Base."_
-3. Use `--json` when the output will be consumed by another skill or pipeline.
+3. Use `--json` when the output will be consumed by another skill or pipeline: `{ "wallet": "0x...", "chain": "base", "ETH": "0.5", "USDC": "12.3" }`.
 
 ## Chain Reference
 
@@ -45,18 +45,10 @@ npx fibx@latest balance [--chain <chain>] [--json]
 
 | Parameter | Type   | Description                              | Required |
 | --------- | ------ | ---------------------------------------- | -------- |
-| `chain`   | string | `base`, `hyperevm`, or `monad` | No       |
+| `chain`   | string | `base` (default), `hyperevm`, or `monad` | No       |
 | `json`    | flag   | Output as JSON                           | No       |
 
-Default chain: `base`
-
 ## Examples
-
-**User:** "Check my balance"
-
-```bash
-npx fibx@latest balance
-```
 
 **User:** "What's my Monad balance?"
 
@@ -66,15 +58,13 @@ npx fibx@latest balance --chain monad
 
 ## Error Handling
 
-| Error               | Action                                                     |
-| ------------------- | ---------------------------------------------------------- |
-| `Not authenticated` | Run `authenticate-wallet` skill first.                     |
-| `Network error`     | Retry once. If persistent, use `config` to set custom RPC. |
-| `Rate limit / 429`  | Use `config` skill to set a custom RPC.                    |
+| Error                        | Action                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `NOT_AUTHENTICATED`          | Run `authenticate-wallet` skill first.                                              |
+| `RPC_ERROR`, `FIBROUS_ERROR` | A service did not answer. Retry once. If persistent, run `doctor` (`config` skill). |
+| `WALLET_ERROR`               | The session file cannot be read. Show the message; it may hold the user's only key. |
 
 ## Related Skills
 
-- Run this BEFORE `send` or `trade` to verify sufficient funds.
-- Run this BEFORE `aave supply` to confirm available assets.
+- Run this BEFORE `send`, `trade` or `aave supply` to verify sufficient funds.
 - Use `portfolio` for a cross-chain overview with USD valuations.
-- Use `config` to set a custom RPC if you encounter rate limit errors.
