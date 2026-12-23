@@ -1,19 +1,19 @@
 ---
 name: quote
-description: Get a swap price quote without authentication. Check exchange rates, output amounts, and route info for any token pair on Base, HyperEVM, or Monad. No wallet or session required.
+description: Get a swap price quote without authentication. Check exchange rates, output amounts, minimum received and price impact for any token pair on Base, HyperEVM, or Monad, and list or look up the tokens a chain supports. No wallet or session required.
 license: MIT
-compatibility: Requires Node.js 18+ and npx. Uses `npx fibx@latest`.
+compatibility: Requires Node.js 20.17+, 22.13+ or 24+ and npx. Uses `npx fibx@latest`.
 metadata:
-    version: 0.7.0
+    version: 0.11.0
     author: ahmetenesdur
     category: read-only
 allowed-tools:
     - Bash(npx fibx@latest quote *)
+    - Bash(npx fibx@latest tokens *)
+    - Bash(npx fibx@latest tokens)
 ---
 
 # Quote / Price Check
-
-Get a swap price quote for any token pair without authentication. Use this to check exchange rates, expected output amounts, and routing info before committing to a trade.
 
 > **No wallet or session required.** This is the fastest way to explore what FibX can do.
 
@@ -26,8 +26,9 @@ Get a swap price quote for any token pair without authentication. Use this to ch
 1. This skill does NOT require authentication. Do NOT run `status` or `balance` before quoting.
 2. If the user specifies a chain, you MUST include `--chain <name>`. If not specified, default to `base` and state it.
 3. Default slippage is **0.5%**. Only include `--slippage` if the user explicitly requests a different value.
-4. If the user wants to execute the swap after seeing the quote, transition to the `trade` skill.
-5. For Wrap/Unwrap pairs (e.g. ETH → WETH), the quote will show a 1:1 rate — this is expected.
+4. Report `minReceived` and `priceImpact` with the price. An impact of `unknown` means a price is missing, not that it is zero.
+5. To execute the swap, transition to the `trade` skill and pass the quote's `minReceived` as `--min-received`.
+6. For Wrap/Unwrap pairs (e.g. ETH → WETH), the quote will show a 1:1 rate — this is expected.
 
 ## Chain Reference
 
@@ -41,69 +42,59 @@ Get a swap price quote for any token pair without authentication. Use this to ch
 
 ```bash
 npx fibx@latest quote <amount> <from_token> <to_token> [--chain <chain>] [--slippage <n>] [--json]
+npx fibx@latest tokens [query] [--chain <chain>] [--json]
 ```
 
 ## Parameters
 
-| Parameter    | Type   | Description                              | Required |
-| ------------ | ------ | ---------------------------------------- | -------- |
-| `amount`     | number | Amount to quote                          | Yes      |
-| `from_token` | string | Source token symbol (e.g. `ETH`, `USDC`) | Yes      |
-| `to_token`   | string | Target token symbol (e.g. `USDC`, `DAI`) | Yes      |
-| `chain`      | string | `base`, `hyperevm`, or `monad` | No       |
-| `slippage`   | number | Slippage tolerance in % (e.g. `1.0`)     | No       |
-| `json`       | flag   | Output as JSON                           | No       |
-
-Default chain: `base`. Default slippage: `0.5`.
+| Parameter    | Type   | Description                                         | Required |
+| ------------ | ------ | --------------------------------------------------- | -------- |
+| `amount`     | number | Whole tokens with a dot: `1.5`, not `1,5` or `$100` | Yes      |
+| `from_token` | string | Source token symbol or address                      | Yes      |
+| `to_token`   | string | Target token symbol or address                      | Yes      |
+| `query`      | string | Part of a token's symbol, name or address           | No       |
+| `chain`      | string | `base` (default), `hyperevm`, or `monad`            | No       |
+| `slippage`   | number | Slippage tolerance in %, 0.01 to 50 (default `0.5`) | No       |
+| `json`       | flag   | Output as JSON                                      | No       |
 
 ## Examples
 
-**User:** "How much USDC would I get for 0.1 ETH?"
+**User:** "How much USDC would I get for 0.01 ETH?"
 
 ```bash
-npx fibx@latest quote 0.1 ETH USDC
+npx fibx@latest quote 0.01 ETH USDC --json
 ```
 
-**User:** "Check MON price in USDC on Monad"
+```json
+{
+	"input": "0.01 ETH",
+	"output": "~15.461954 USDC",
+	"rate": "1 ETH ≈ 1546.2 USDC",
+	"minReceived": "15.384645 USDC",
+	"priceImpact": "0.17%",
+	"slippage": "0.5%",
+	"router": "0x...",
+	"chain": "base"
+}
+```
+
+**User:** "Which dollar tokens are there on Monad?"
 
 ```bash
-npx fibx@latest quote 1 MON USDC --chain monad
+npx fibx@latest tokens usd --chain monad
 ```
-
-**User:** "Compare rates for 100 USDC to WETH"
-
-```bash
-npx fibx@latest quote 100 USDC WETH
-```
-
-**User:** "Get me a JSON quote for scripting"
-
-```bash
-npx fibx@latest quote 0.5 ETH USDC --json
-```
-
-**User:** "What's the wrap rate for ETH?"
-
-```bash
-npx fibx@latest quote 1 ETH WETH
-```
-
-> Output: `1 ETH = 1 WETH` — Wrap (direct contract call)
-
-The conversion amount is 1:1, but executing the wrap or unwrap still requires
-native gas.
 
 ## Error Handling
 
-| Error              | Action                                                       |
-| ------------------ | ------------------------------------------------------------ |
-| `Token not found`  | The symbol is not supported on the specified chain.          |
-| `No route found`   | Liquidity may be too low or pair doesn't exist on the chain. |
-| `Invalid amount`   | Amount must be a positive number.                            |
-| `Rate limit / 429` | Use `config` skill to set a custom RPC.                      |
+| Error                        | Action                                                              |
+| ---------------------------- | ------------------------------------------------------------------- |
+| `TOKEN_NOT_SUPPORTED`        | Not on this chain's list. Search it with `tokens <query>`.          |
+| `TOKEN_AMBIGUOUS`            | Several tokens share the symbol. Ask which address the user means.  |
+| `ROUTE_NOT_FOUND`            | No way to trade this pair and amount. Try a smaller amount.         |
+| `INVALID_AMOUNT`             | The message says how to write it.                                   |
+| `FIBROUS_ERROR`, `RPC_ERROR` | A service did not answer. Retry once, then run `doctor` (`config`). |
 
 ## Related Skills
 
 - Use `trade` to execute the swap after checking the quote.
 - Use `balance` to check if you have enough tokens before trading.
-- Use `config` to set a custom RPC if you encounter rate limit errors.

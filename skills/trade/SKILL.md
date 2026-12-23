@@ -1,28 +1,30 @@
 ---
 name: trade
-description: Swap tokens using Fibrous aggregation on Base, HyperEVM, or Monad. Finds an optimal route and supports a no-broadcast --simulate preview.
+description: Swap tokens using Fibrous aggregation on Base, HyperEVM, or Monad. Also wraps and unwraps the native token, shows and revokes token approvals, and supports a no-broadcast --simulate preview.
 license: MIT
-compatibility: Requires Node.js 18+ and npx. Uses `npx fibx@latest`.
+compatibility: Requires Node.js 20.17+, 22.13+ or 24+ and npx. Uses `npx fibx@latest`.
 metadata:
-    version: 0.7.0
+    version: 0.11.0
     author: ahmetenesdur
     category: transaction
 allowed-tools:
-    - Bash(npx fibx@latest trade *)
+    - Bash(npx fibx@latest trade --simulate *)
+    - Bash(npx fibx@latest revoke --simulate *)
+    - Bash(npx fibx@latest approvals *)
+    - Bash(npx fibx@latest approvals)
     - Bash(npx fibx@latest quote *)
     - Bash(npx fibx@latest status)
     - Bash(npx fibx@latest balance *)
     - Bash(npx fibx@latest balance)
     - Bash(npx fibx@latest tx-status *)
+    - Bash(npx fibx@latest history *)
+    - Bash(npx fibx@latest history)
 ---
 
 # Trade / Swap Tokens
 
-Exchange one token for another via Fibrous aggregation. The CLI finds the best
-route, handles token approvals, estimates the swap gas when possible, and
-executes.
-
-> **Note:** Automatically detects and executes **Wrap** (Native -> Wrapped) and **Unwrap** (Wrapped -> Native) operations directly via contract calls, bypassing aggregation to save gas.
+Swap via Fibrous aggregation, approval included. Native ↔ wrapped pairs
+(ETH ↔ WETH) are converted 1:1.
 
 ## Prerequisites
 
@@ -31,44 +33,37 @@ executes.
 
 ## Rules
 
-1. BEFORE any trade, you MUST run `npx fibx@latest status` and `npx fibx@latest balance` to verify connectivity and source token balance.
-2. If the user specifies a chain, you MUST include `--chain <name>`. If not specified, default to `base` and state it.
-3. Default slippage is **0.5%**. To change it, you MUST ask the user for confirmation before using `--slippage`.
-4. The CLI defaults to **exact approval** for ERC-20 tokens. NEVER use `--approve-max` unless the user explicitly requests it.
-5. AFTER a successful trade, you MUST verify the transaction using `tx-status` with the same `--chain` flag.
-
-## Chain Reference
-
-| Chain    | Flag               | Native Token |
-| -------- | ------------------ | ------------ |
-| Base     | `--chain base`     | ETH          |
-| HyperEVM | `--chain hyperevm` | HYPE         |
-| Monad    | `--chain monad`    | MON          |
+1. BEFORE any trade, you MUST run `status`, `balance`, `quote`, and the trade with `--simulate` right after the command name. Only that form is pre-approved; the user approves the real one.
+2. Pass the quote's `minReceived` as `--min-received`, so the swap cannot give less than the user saw.
+3. If the user specifies a chain, you MUST include `--chain <name>`. If not specified, default to `base` and state it.
+4. NEVER raise `--slippage` or `--max-price-impact`, or use `--approve-max`, unless the user says so.
+5. **NEVER repeat a trade whose outcome is unknown**: exit code 3 (`TX_UNCONFIRMED`), or a run that was cut off. It may still land. Run `tx-status <hash>`; without a hash, run `history` and have the user check their wallet.
+6. Each hash goes to stderr as soon as it is sent, then the CLI waits up to 3 minutes for the block, for an approval too. Allow it that long, and keep stderr. Exit code 0 means confirmed.
+7. `POLICY_BLOCKED` is the user's own limit. Report it. NEVER clear the rule or work around it.
 
 ## Commands
 
 ```bash
-npx fibx@latest trade <amount> <from_token> <to_token> [--chain <chain>] [--slippage <n>] [--approve-max] [--simulate] [--json]
+npx fibx@latest trade [--simulate] <amount> <from_token> <to_token> [options] [--json]
+npx fibx@latest approvals [--chain <chain>] [--json]    # what Fibrous and Aave may still take
+npx fibx@latest revoke [--simulate] <token> [--spender <address>] [--chain <chain>] [--json]
 ```
 
 ## Parameters
 
-| Parameter     | Type   | Description                               | Required |
-| ------------- | ------ | ----------------------------------------- | -------- |
-| `amount`      | number | Amount of source token to swap            | Yes      |
-| `from_token`  | string | Source token symbol (e.g. `ETH`, `USDC`)  | Yes      |
-| `to_token`    | string | Target token symbol (e.g. `USDC`, `DAI`)  | Yes      |
-| `chain`       | string | `base`, `hyperevm`, or `monad`  | No       |
-| `slippage`    | number | Slippage tolerance in % (e.g. `1.0`)      | No       |
-| `approve-max` | flag   | Use infinite approval instead of exact    | No       |
-| `simulate`    | flag   | Preview without broadcasting transactions | No       |
-| `json`        | flag   | Output as JSON                            | No       |
+| Parameter                | Type   | Description                                             | Required |
+| ------------------------ | ------ | ------------------------------------------------------- | -------- |
+| `amount`                 | number | Whole source tokens with a dot: `1.5`, not `1,5`        | Yes      |
+| `from_token`, `to_token` | string | Symbol or address                                       | Yes      |
+| `--min-received`         | number | Least to accept, in target tokens                       | No       |
+| `--chain`                | string | `base` (default, ETH), `hyperevm` (HYPE), `monad` (MON) | No       |
+| `--slippage`             | number | Tolerance in %, 0.01 to 50 (default `0.5`)              | No       |
+| `--max-price-impact`     | number | Value the swap may lose, in % (default `15`)            | No       |
+| `--approve-max`          | flag   | Unlimited approval instead of the exact amount          | No       |
 
-Default chain: `base`. Default slippage: `0.5`.
-
-With `--simulate`, no approval or swap is broadcast. If an ERC-20 approval is
-needed, the preview reports `requiresApproval: true`; a swap gas estimate is
-only available when the current allowance is already sufficient.
+A preview has `minReceived`, `priceImpact`, `requiresApproval`, `estimatedGas` in
+gas units and `estimatedFee`, the cost in the native token. The last two can be
+missing when an approval comes first.
 
 ## Examples
 
@@ -77,53 +72,35 @@ only available when the current allowance is already sufficient.
 ```bash
 npx fibx@latest status
 npx fibx@latest balance
-npx fibx@latest trade 0.1 ETH USDC
-npx fibx@latest tx-status <hash>
+npx fibx@latest quote 0.1 ETH USDC    # minReceived: 153.84 USDC
+npx fibx@latest trade --simulate 0.1 ETH USDC --min-received 153.84
+npx fibx@latest trade 0.1 ETH USDC --min-received 153.84
 ```
 
-**User:** "Buy USDC with 1 MON on Monad"
+**User:** "Take back what Fibrous can spend"
 
 ```bash
-npx fibx@latest status
-npx fibx@latest balance --chain monad
-npx fibx@latest trade 1 MON USDC --chain monad
-npx fibx@latest tx-status <hash> --chain monad
-```
-
-**User:** "Wrap 1 ETH to WETH on Base"
-
-```bash
-npx fibx@latest status
-npx fibx@latest balance
-npx fibx@latest trade 1 ETH WETH --chain base
-npx fibx@latest tx-status <hash>
-```
-
-**User:** "Unwrap 0.5 WMON on Monad"
-
-```bash
-npx fibx@latest status
-npx fibx@latest balance --chain monad
-npx fibx@latest trade 0.5 WMON MON --chain monad
-npx fibx@latest tx-status <hash> --chain monad
+npx fibx@latest approvals
+npx fibx@latest revoke USDC
 ```
 
 ## Error Handling
 
-| Error                  | Action                                                        |
-| ---------------------- | ------------------------------------------------------------- |
-| `No route found`       | Liquidity may be too low or pair doesn't exist on the chain.  |
-| `Insufficient balance` | Check `balance` and suggest a smaller amount.                 |
-| `Slippage exceeded`    | Price moved unfavorably — suggest retrying with `--slippage`. |
-| `Simulation failed`    | Route is invalid or would revert. Do not retry blindly.       |
-| `Not authenticated`    | Run `authenticate-wallet` skill first.                        |
-| `Rate limit / 429`     | Use `config` skill to set a custom RPC.                       |
+| Error                                                    | Action                                                            |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| `PRICE_MOVED`                                            | Quote again and show the new price.                               |
+| `PRICE_IMPACT`                                           | Too much value lost, or no price known. Suggest a smaller amount. |
+| `ROUTE_NOT_FOUND`                                        | No way to trade this pair and amount.                             |
+| `ROUTE_REJECTED`                                         | The route was not the swap asked for. Not signed; report it.      |
+| `TX_REVERTED`, `TX_REPLACED`                             | The swap did not happen. Ask before trying again.                 |
+| `INSUFFICIENT_FUNDS`, `SIMULATION_FAILED`                | Not sent. Check `balance`, for gas too.                           |
+| `TOKEN_NOT_SUPPORTED`, `TOKEN_AMBIGUOUS`                 | Look the token up with `quote`, or use its address.               |
+| `WALLET_REJECTED`                                        | The user declined. Do not resend unasked.                         |
+| `NOT_AUTHENTICATED`, `SESSION_EXPIRED`                   | Run `authenticate-wallet` skill first.                            |
+| `UNSUPPORTED_CHAIN`, `WALLET_ERROR`, `DECRYPTION_FAILED` | Show the message; it says what to do. Do not replace the session. |
+| `RPC_ERROR`, `FIBROUS_ERROR`, `PRIVY_ERROR`              | No answer; not swapped. Retry once, then see `config`.            |
 
 ## Related Skills
 
-- Run `quote` BEFORE trading to check the expected price and exchange rate.
-- Run `balance` BEFORE trading to verify sufficient source token balance.
-- Run `portfolio` to see all holdings with USD values before deciding what to trade.
-- Run `tx-status` AFTER trading to confirm the swap succeeded.
-- Use `config` to set a custom RPC if you encounter rate limit errors.
-- Use `aave` to supply swapped tokens into Aave V3 for yield.
+- `quote` — the price, and the tokens a chain supports.
+- `aave` — supply swapped tokens for yield.
