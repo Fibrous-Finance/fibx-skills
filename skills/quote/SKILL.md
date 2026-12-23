@@ -28,7 +28,7 @@ allowed-tools:
 3. Default slippage is **0.5%**. Only include `--slippage` if the user explicitly requests a different value.
 4. Report `minReceived` and `priceImpact` with the price. An impact of `unknown` means a price is missing, not that it is zero.
 5. To execute the swap, transition to the `trade` skill and pass the quote's `minReceived` as `--min-received`.
-6. For Wrap/Unwrap pairs (e.g. ETH → WETH), the quote will show a 1:1 rate — this is expected.
+6. For Wrap/Unwrap pairs (e.g. ETH → WETH), the quote shows a 1:1 rate, without `minReceived` or `priceImpact` — this is expected.
 
 ## Chain Reference
 

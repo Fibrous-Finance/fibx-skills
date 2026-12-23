@@ -27,7 +27,7 @@ Fetch a consolidated view of all token holdings with USD valuations across **all
 2. Use `--json` when the output will be consumed by another skill or pipeline.
 3. Token prices are sourced live from Fibrous. Values are approximate and reflect DEX prices, not CEX quotes.
 4. A `price` or `usdValue` of `null` means nobody has a price. NEVER report it as zero.
-5. If `incomplete` is not empty, the total leaves something out: say what, and why.
+5. If there is an `incomplete`, the total leaves something out: say what, and why. It is absent when nothing is missing.
 6. Chains with zero holdings are automatically hidden.
 
 ## Commands
