@@ -38,7 +38,7 @@ Swap via Fibrous aggregation, approval included. Native ↔ wrapped pairs
 3. If the user specifies a chain, you MUST include `--chain <name>`. If not specified, default to `base` and state it.
 4. NEVER raise `--slippage` or `--max-price-impact`, or use `--approve-max`, unless the user says so.
 5. **NEVER repeat a trade whose outcome is unknown**: exit code 3 (`TX_UNCONFIRMED`), or a run that was cut off. It may still land. Run `tx-status <hash>`; without a hash, run `history` and have the user check their wallet.
-6. Each hash goes to stderr as soon as it is sent, then the CLI waits up to 3 minutes for the block, for an approval too. Allow it that long, and keep stderr. Exit code 0 means confirmed.
+6. Each hash goes to stderr as soon as it is sent, then the CLI waits up to 3 minutes for the block, for an approval too. Allow it that long, and keep stderr. Exit code 0 means confirmed. If the swap fails after its approval, `details.approval` names it: tell the user, and offer `revoke`.
 7. `POLICY_BLOCKED` is the user's own limit. Report it. NEVER clear the rule or work around it.
 
 ## Commands
@@ -62,8 +62,9 @@ npx fibx@latest revoke [--simulate] <token> [--spender <address>] [--chain <chai
 | `--approve-max`          | flag   | Unlimited approval instead of the exact amount          | No       |
 
 A preview has `minReceived`, `priceImpact`, `requiresApproval`, `estimatedGas` in
-gas units and `estimatedFee`, the cost in the native token. The last two can be
-missing when an approval comes first.
+gas units and `estimatedFee`, the cost in the native token. With
+`simulated: "approval only"`, as on Monad when an approval comes first, the last
+two are missing: the balance, price and policy were checked, the swap was not run.
 
 ## Examples
 
